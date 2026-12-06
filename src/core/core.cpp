@@ -16,17 +16,19 @@ constexpr std::array<int,20> skill_flags={0,2,3,5,6,7,8,9,10,13,14,16,17,19,20,2
 constexpr std::array<int,15> gadget_ids={9,10,11,13,14,15,16,17,18,19,20,21,23,24,25};
 constexpr std::array<int,10> gold_ids={9,10,11,15,16,17,19,20,21,25};
 constexpr std::array<unsigned,19> gold_per_level={0,3,4,3,1,2,2,2,2,2,2,1,2,1,4,2,2,2,3};
+// Hidden flags follow the PS3 HD collection.
+// https://ratchet-galaxy.com/en/games/ps3/the-ratchet-and-clank-trilogy/solutions/trophies-ratchet-and-clank
 constexpr std::array<Trophy,35> trophies={{
- {"take-aim","Take Aim","Shoot down a Novalis fighter or bomber",Grade::bronze}, {"transported","Transported","Destroy three airborne transports on Aridia",Grade::bronze},
- {"strike-a-pose","Strike a Pose!","Stand between the legs of Al's statue",Grade::bronze}, {"qwarktastic","Qwarktastic","Destroy the training Qwarkbot",Grade::bronze},
- {"vehicle-bombardier","Vehicle Bombardier","Destroy ten Eudora vehicles",Grade::bronze}, {"twisted-hoverboard","Twisted Hoverboard","Land a Twisty McMarx",Grade::silver},
- {"cluck-cluck","Cluck, Cluck","Morph a tank into a chicken",Grade::bronze}, {"speedy","Speedy","Earn the Rilgar race skill point",Grade::gold},
- {"girl-trouble","Girl Trouble","Beat the Alien Queen with the wrench",Grade::silver}, {"eat-lead","Eat Lead","Destroy Batalia tanks with the Sand Mouse",Grade::silver},
- {"destroyed","Destroyed","Destroy the Blarg destroyers",Grade::bronze}, {"sniper","Sniper","Shoot a Screamer through the sniper hole",Grade::bronze},
- {"hey-over-here","Hey, Over Here!","Lure an enemy into an Orxon force field",Grade::bronze}, {"buried-treasure","Buried Treasure","Destroy underwater crates",Grade::bronze},
- {"pest-control","Pest Control","Clear Hoven's forest Anklebiters",Grade::bronze}, {"sitting-ducks","Sitting Ducks","Destroy Gemlik cargo ships",Grade::bronze},
- {"vandal","Vandal","Break Oltanis streetlights",Grade::silver}, {"magician","Magician","Score 4,500 on Kalebo III",Grade::bronze},
- {"careful-cruise","Careful Cruise","Clear Drek's Fleet swim without damage",Grade::bronze}, {"going-commando","Going Commando","Wrench ten elite guards",Grade::bronze},
+ {"take-aim","Take Aim","Shoot down a Novalis fighter or bomber",Grade::bronze, true}, {"transported","Transported","Destroy three airborne transports on Aridia",Grade::bronze, true},
+ {"strike-a-pose","Strike a Pose!","Stand between the legs of Al's statue",Grade::bronze, true}, {"qwarktastic","Qwarktastic","Destroy the training Qwarkbot",Grade::bronze, true},
+ {"vehicle-bombardier","Vehicle Bombardier","Destroy ten Eudora vehicles",Grade::bronze, true}, {"twisted-hoverboard","Twisted Hoverboard","Land a Twisty McMarx",Grade::silver, true},
+ {"cluck-cluck","Cluck, Cluck","Morph a tank into a chicken",Grade::bronze, true}, {"speedy","Speedy","Earn the Rilgar race skill point",Grade::gold},
+ {"girl-trouble","Girl Trouble","Beat the Alien Queen with the wrench",Grade::silver, true}, {"eat-lead","Eat Lead","Destroy Batalia tanks with the Sand Mouse",Grade::silver, true},
+ {"destroyed","Destroyed","Destroy the Blarg destroyers",Grade::bronze, true}, {"sniper","Sniper","Shoot a Screamer through the sniper hole",Grade::bronze, true},
+ {"hey-over-here","Hey, Over Here!","Lure an enemy into an Orxon force field",Grade::bronze, true}, {"buried-treasure","Buried Treasure","Destroy underwater crates",Grade::bronze, true},
+ {"pest-control","Pest Control","Clear Hoven's forest Anklebiters",Grade::bronze, true}, {"sitting-ducks","Sitting Ducks","Destroy Gemlik cargo ships",Grade::bronze, true},
+ {"vandal","Vandal","Break Oltanis streetlights",Grade::silver, true}, {"magician","Magician","Score 4,500 on Kalebo III",Grade::bronze, true},
+ {"careful-cruise","Careful Cruise","Clear Drek's Fleet swim without damage",Grade::bronze, true}, {"going-commando","Going Commando","Wrench ten elite guards",Grade::bronze, true},
  {"unlock-sketchbook","Unlock Sketchbook","Earn 15 skill points",Grade::silver}, {"skillful","Skillful","Earn all skill points",Grade::gold},
  {"bolt-commando","Bolt Commando","Collect all gold bolts",Grade::gold}, {"ratchet-king-midas","Ratchet, King Midas","Buy all gold weapons",Grade::gold},
  {"drek-this","Drek This!","Defeat Chairman Drek",Grade::gold}, {"ultimate-animal","Ultimate Animal","Acquire the RYNO",Grade::silver},

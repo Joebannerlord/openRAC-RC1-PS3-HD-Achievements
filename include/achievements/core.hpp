@@ -12,7 +12,7 @@
 namespace achievements {
 enum class Region { pal, ntsc };
 enum class Grade { bronze, silver, gold, platinum };
-struct Trophy { const char* id; const char* name; const char* description; Grade grade; };
+struct Trophy { const char* id; const char* name; const char* description; Grade grade; bool hidden = false; };
 struct Snapshot {
   std::bitset<30> skills; std::bitset<64> owned, obtained, gold_weapons;
   unsigned gold_bolts = 0; bool premium = false, ultra = false, drek_beaten = false,

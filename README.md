@@ -6,6 +6,8 @@ The collection is available in **Mods → RAC1 HD Achievements → Open**. It sh
 
 The mod supports Windows and Linux x86-64 with Ratchet & Clank PAL (`SCES_509.16`) or NTSC-U (`SCUS_971.99`). Tracking uses OpenRAC mod API 1.11 or later. Popups require API 1.14 or later. The collection page was tested with OpenRAC Launcher 1.1.0.
 
+In OpenRAC 1.2, open the in-game overlay and select the Achievements tab to view the collection during play. Older supported versions retain tracking, popups, and the launcher collection.
+
 ## Install
 
 When a release is available, select Ratchet & Clank in OpenRAC Launcher. Open **Mods**, choose **Add from a link**, and paste the repository address.

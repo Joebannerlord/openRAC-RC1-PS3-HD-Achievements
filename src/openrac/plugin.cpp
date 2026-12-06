@@ -1,3 +1,4 @@
+#include "achievement_menu.hpp"
 #include "runtime.hpp"
 #include "launcher_summary.hpp"
 #include "trophy_toast.hpp"
@@ -184,6 +185,7 @@ private:
         if (campaign_.empty()) return;
         const CampaignProgress before = profile_.campaigns[campaign_];
         const auto unlocked = evaluate(profile_, campaign_, snapshot, credit);
+        menu_.observe(profile_, snapshot, campaign_);
         profile_dirty_ |= !equal_progress(before, profile_.campaigns.at(campaign_));
         if (!summary_path_.empty()) {
             displayed_snapshot_ = snapshot;
@@ -384,6 +386,7 @@ private:
     int toast_sound_ = OPENRAC_HOOK_UNKNOWN;
     bool toast_enabled_ = false;
     Profile profile_;
+    AchievementMenu menu_{mod_, "rac1-hd-achievements"};
     std::filesystem::path path_;
     std::filesystem::path summary_path_;
     std::optional<Snapshot> displayed_snapshot_;
@@ -411,6 +414,7 @@ private:
 };
 
 void Adapter::hooks() {
+    menu_.start(profile_, summary_path_);
     if (mod_.has_overlay() && api_.on_overlay) {
         toast_enabled_ = mod_.on_overlay([](void* user, const openrac_overlay* overlay) {
             auto& self = *static_cast<Adapter*>(user);
@@ -492,7 +496,7 @@ void load(openrac::Mod& mod) {
 }
 } // namespace
 
-OPENRAC_MOD_CPP("rac1-hd-achievements", "0.5.3", load)
+OPENRAC_MOD_CPP("rac1-hd-achievements", "0.5.4", load)
 
 extern "C" OPENRAC_MOD_EXPORT void openrac_mod_unload() {
     if (adapter) adapter->flush();

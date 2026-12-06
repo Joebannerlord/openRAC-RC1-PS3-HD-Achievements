@@ -3,7 +3,7 @@
   "id": "rac1-hd-achievements",
   "name": "RAC1 HD Achievements",
   "author": "Joebannerlord",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "Track the 35 RAC1 HD trophies locally and see your collection in the OpenRAC launcher.",
   "games": {
     "rac1": [

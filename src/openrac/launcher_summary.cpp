@@ -33,6 +33,16 @@ void json_string(std::ostream& out, std::string_view text) {
 }
 } // namespace
 
+std::optional<Progress> display_progress(const Profile& profile, const Snapshot* snapshot,
+                                         const std::string& campaign, std::size_t index) {
+    if (!snapshot) return std::nullopt;
+    auto measured = progress(profile, campaign, *snapshot, index);
+    if (measured) {
+        measured->current = profile.unlocked[index] ? measured->total : std::min(measured->current, measured->total);
+    }
+    return measured;
+}
+
 std::string trophy_summary(const Profile& profile, const Snapshot* snapshot, const std::string& campaign) {
     std::ostringstream out;
     out << "{\"version\":1,\"trophies\":[\n";
@@ -50,10 +60,9 @@ std::string trophy_summary(const Profile& profile, const Snapshot* snapshot, con
         json_string(out, grade_name(trophy.grade));
         const bool earned = profile.unlocked[i];
         out << ",\"earned\":" << (earned ? "true" : "false") << ",\"progress\":";
-        const auto measured = snapshot ? progress(profile, campaign, *snapshot, i) : std::nullopt;
+        const auto measured = display_progress(profile, snapshot, campaign, i);
         if (measured) {
-            const auto current = earned ? measured->total : std::min(measured->current, measured->total);
-            out << "{\"current\":" << current << ",\"total\":" << measured->total << '}';
+            out << "{\"current\":" << measured->current << ",\"total\":" << measured->total << '}';
         } else {
             out << "null";
         }

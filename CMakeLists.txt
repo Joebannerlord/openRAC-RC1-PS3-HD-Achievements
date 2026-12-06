@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(rac1_hd_achievements VERSION 0.5.3 LANGUAGES CXX)
+project(rac1_hd_achievements VERSION 0.5.4 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -23,7 +23,7 @@ if(BUILD_OPENRAC_PLUGIN)
     message(FATAL_ERROR "Expected OpenRAC Mod SDK ${pinned_sdk}, found ${actual_sdk}")
   endif()
   set(OpenRACMod_DIR "${OPENRAC_SDK}/cmake")
-  find_package(OpenRACMod 1.14 EXACT CONFIG REQUIRED)
+  find_package(OpenRACMod 1.42 EXACT CONFIG REQUIRED)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
   add_subdirectory(src/openrac)
@@ -58,4 +58,12 @@ if(BUILD_OPENRAC_PLUGIN)
             "${package_dir}" -o "${CMAKE_CURRENT_BINARY_DIR}/dist"
     DEPENDS rac1_hd_achievements
     VERBATIM)
+
+  include(CTest)
+  if(BUILD_TESTING)
+    add_executable(achievement_menu_test tests/achievement_menu_test.cpp src/openrac/achievement_menu.cpp)
+    target_link_libraries(achievement_menu_test PRIVATE achievements_launcher_summary)
+    target_include_directories(achievement_menu_test PRIVATE "${OPENRAC_SDK}/include")
+    add_test(NAME achievement_menu COMMAND achievement_menu_test 19)
+  endif()
 endif()

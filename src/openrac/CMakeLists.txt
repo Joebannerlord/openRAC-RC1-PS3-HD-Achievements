@@ -12,6 +12,7 @@ target_include_directories(achievements_launcher_summary PUBLIC ${CMAKE_CURRENT_
 
 function(add_rac1_achievements_plugin target manifest)
   openrac_add_mod(${target} MANIFEST ${manifest} SOURCES
+    ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/achievement_menu.cpp
     ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/plugin.cpp
     ${CMAKE_CURRENT_FUNCTION_LIST_DIR}/trophy_toast.cpp)
   target_link_libraries(${target} PRIVATE rac1_achievements_runtime achievements_launcher_summary)
