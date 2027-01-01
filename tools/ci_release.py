@@ -6,7 +6,10 @@ from pathlib import Path
 from ci_package_audit import PLATFORMS,audit
 ROOT=Path(__file__).resolve().parents[1]
 def gh(*args,check=True):
-    return subprocess.run(["gh",*map(str,args)],cwd=ROOT,check=check,capture_output=True,text=True)
+    result=subprocess.run(["gh",*map(str,args)],cwd=ROOT,check=False,capture_output=True,text=True)
+    if check and result.returncode:
+        raise RuntimeError(f"gh {args[0]} {args[1]} failed ({result.returncode}): {result.stderr.strip() or result.stdout.strip() or 'no diagnostic output'}")
+    return result
 def release(tag):
     return json.loads(gh("release","view",tag,"--json","tagName,isDraft,targetCommitish,assets,body").stdout)
 def commit():
@@ -23,6 +26,19 @@ def owned_draft(tag):
     state=release(tag)
     assert state["isDraft"] and marker() in state["body"],"Draft commit marker mismatch"
     return state
+def delete_receipt(tag,name):
+    for attempt in range(1,4):
+        state=owned_draft(tag)
+        if not any(asset["name"]==name for asset in state["assets"]):
+            return
+        result=gh("release","delete-asset",tag,name,"--yes",check=False)
+        if result.returncode==0:
+            return
+        state=owned_draft(tag)
+        if not any(asset["name"]==name for asset in state["assets"]):
+            return
+        if attempt==3:
+            raise RuntimeError(f"Unable to delete {name} from owned draft {tag} after {attempt} attempts; asset remains. gh stderr: {result.stderr.strip() or result.stdout.strip() or 'no diagnostic output'}")
 def prepare(tag):
     m=check_tag(tag)
     existing=gh("release","view",tag,"--json","isDraft",check=False)
@@ -46,7 +62,7 @@ def upload(tag):
     assert hashlib.sha256(archive.read_bytes()).hexdigest()==info["sha256"]
     receipt=ROOT/"build"/f'build-info-{info["platform"]}.json'
     receipt.write_text(json.dumps(info,indent=2)+"\n",encoding="utf-8")
-    assert release(tag)["isDraft"]
+    owned_draft(tag)
     gh("release","upload",tag,archive,receipt,"--clobber")
     print("Uploaded "+info["platform"]+" to draft "+tag)
 def publish(tag):
@@ -68,9 +84,10 @@ def publish(tag):
         sums.write_text("".join(f'{i["sha256"]}  {i["archive"]}\n' for i in infos),encoding="utf-8")
         combined=directory/"BUILD-INFO.json"
         combined.write_text(json.dumps({"commit":commit(),"version":m["version"],"builds":infos},indent=2)+"\n",encoding="utf-8")
-        assert release(tag)["isDraft"]
+        owned_draft(tag)
         gh("release","upload",tag,sums,combined,"--clobber")
-        for platform in PLATFORMS: gh("release","delete-asset",tag,f"build-info-{platform}.json","--yes")
+        for platform in PLATFORMS: delete_receipt(tag,f"build-info-{platform}.json")
+        owned_draft(tag)
         gh("release","edit",tag,"--draft=false","--latest")
     print("Published all five verified platform archives for "+tag)
 if __name__=="__main__":
