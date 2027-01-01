@@ -3,7 +3,7 @@
   "id": "rac1-hd-achievements",
   "name": "RAC1 HD Achievements",
   "author": "Joebannerlord",
-  "version": "0.5.4",
+  "version": "0.5.6",
   "description": "Track the 35 RAC1 HD trophies locally and see your collection in the OpenRAC launcher.",
   "games": {
     "rac1": [
@@ -33,7 +33,7 @@
       "key": "preview_toast",
       "type": "keybind",
       "name": "Preview trophy popup",
-      "description": "Show a sample trophy popup during gameplay without changing progress.",
+      "description": "Preview all four trophy tiers during gameplay without changing progress.",
       "default": "Insert",
       "binds": 1
     },

@@ -33,13 +33,14 @@ namespace {
 constexpr float kPictureWidth = 512.0F;
 constexpr float kToastHeight = 40.0F;
 constexpr float kToastRestY = 14.0F;
-constexpr unsigned kIconPixels = 72;
+constexpr unsigned kIconPixels = 128;
 constexpr float kIconHeight = 25.0F;
-constexpr float kRasterScale = 3.0F;
+constexpr float kRasterScale = 6.0F;
 constexpr float kHeadingSize = 8.5F;
 constexpr float kTitleSize = 11.5F;
 constexpr float kTextLimit = 214.0F;
 constexpr char kCaption[] = u8"TROPHY EARNED  \u00b7";
+constexpr char kPreviewCaption[] = u8"TROPHY PREVIEW  \u00b7";
 constexpr float kSlideSeconds = 0.24F;
 constexpr float kHoldSeconds = 2.30F;
 constexpr float kFadeSeconds = 0.42F;
@@ -123,7 +124,9 @@ struct PixelRun {
 
 struct Icon {
     std::vector<PixelRun> runs;
-    bool attempted = false;
+    std::vector<std::uint8_t> pixels;
+    int image = -1;
+    bool attempted = false, image_attempted = false;
 };
 
 struct GlyphRun {
@@ -137,6 +140,10 @@ struct TextRaster {
     std::vector<GlyphRun> runs;
     float width = 0.0F;
     float height = 0.0F;
+    std::vector<std::uint8_t> pixels;
+    unsigned pixel_width = 0, pixel_height = 0;
+    int image = -1;
+    bool image_attempted = false;
 };
 
 #ifdef _WIN32
@@ -216,6 +223,13 @@ TextRaster raster_text(const char* text, float size, DWRITE_FONT_WEIGHT weight,
     TextRaster raster;
     raster.width = static_cast<float>(width) / kRasterScale;
     raster.height = static_cast<float>(height) / kRasterScale;
+    raster.pixel_width = width;
+    raster.pixel_height = height;
+    raster.pixels.resize(static_cast<std::size_t>(width) * height * 4U);
+    for (std::size_t i = 0; i < static_cast<std::size_t>(width) * height; ++i) {
+        raster.pixels[i * 4] = raster.pixels[i * 4 + 1] = raster.pixels[i * 4 + 2] = 255;
+        raster.pixels[i * 4 + 3] = pixels[i * 4 + 3];
+    }
     for (UINT y = 0; y < height; ++y) {
         const auto alpha_at = [&](UINT x) { return pixels[(width * y + x) * 4U + 3U]; };
         for (UINT x = 0; x < width;) {
@@ -257,6 +271,7 @@ void decode_png_icon(const std::filesystem::path& path, Icon& icon) {
         std::array<std::uint8_t, kIconPixels * kIconPixels * 4U> pixels{};
         if (SUCCEEDED(converter->CopyPixels(nullptr, kIconPixels * 4U,
                                             static_cast<UINT>(pixels.size()), pixels.data()))) {
+            icon.pixels.assign(pixels.begin(), pixels.end());
             for (std::uint8_t y = 0; y < kIconPixels; ++y) {
                 for (std::uint8_t x = 0; x < kIconPixels;) {
                     const std::size_t at = (static_cast<std::size_t>(y) * kIconPixels + x) * 4U;
@@ -336,11 +351,27 @@ struct TrophyToast::State {
     };
 
     std::filesystem::path icon_directory;
+    const openrac_api* api = nullptr;
+    openrac_mod* mod = nullptr;
+    // The host owns image handles and reclaims them at unload/reset or exit.
+    // Its image store may already be destroyed by process-exit mod unload.
+    int create_image(const std::vector<std::uint8_t>& pixels, unsigned width, unsigned height) {
+        if (!api || !mod || api->api_minor < 41 ||
+            api->size < offsetof(openrac_api, overlay_image_create) + sizeof(api->overlay_image_create) ||
+            !api->overlay_image_create || pixels.empty()) return -1;
+        openrac_overlay_image image{};
+        image.size = sizeof image;
+        image.width = static_cast<int32_t>(width);
+        image.height = static_cast<int32_t>(height);
+        image.rgba = pixels.data();
+        image.flags = OPENRAC_OVERLAY_IMAGE_SMOOTH;
+        return api->overlay_image_create(mod, &image);
+    }
     std::deque<Entry> pending;
     std::optional<Entry> active;
     std::unordered_map<std::size_t, Icon> icons;
     std::unordered_map<std::size_t, TextRaster> titles;
-    std::optional<TextRaster> caption;
+    std::array<std::optional<TextRaster>, 2> captions;
     std::unordered_map<Grade, TextRaster> tier_labels;
 #ifdef _WIN32
     std::unique_ptr<ToastFont> brand_font;
@@ -349,9 +380,11 @@ struct TrophyToast::State {
     float shown_seconds = 0.0F;
 };
 
-TrophyToast::TrophyToast(std::filesystem::path icon_directory)
+TrophyToast::TrophyToast(std::filesystem::path icon_directory, const openrac_api* api, openrac_mod* mod)
     : state_(std::make_unique<State>()) {
     state_->icon_directory = std::move(icon_directory);
+    state_->api = api;
+    state_->mod = mod;
 #ifdef _WIN32
     if (!state_->icon_directory.empty()) {
         state_->brand_font = std::make_unique<ToastFont>(
@@ -373,8 +406,27 @@ void TrophyToast::enqueue(std::size_t trophy_index, bool preview) {
                     || std::any_of(state_->pending.begin(), state_->pending.end(), is_preview))) {
         return;
     }
-    if (state_->pending.size() >= trophies.size()) return;
     state_->pending.push_back({trophy_index, preview});
+}
+
+bool TrophyToast::enqueue_preview_sequence() {
+    const auto is_preview = [](const State::Entry& e) { return e.preview; };
+    if ((state_->active && is_preview(*state_->active)) ||
+        std::any_of(state_->pending.begin(), state_->pending.end(), is_preview)) return false;
+    const auto& trophies = catalog();
+    constexpr Grade order[] = {Grade::bronze, Grade::silver, Grade::gold, Grade::platinum};
+    std::array<std::size_t, 4> indices{};
+    for (std::size_t i = 0; i < indices.size(); ++i) {
+        auto found = std::find_if(trophies.begin(), trophies.end(), [=](const Trophy& t) { return t.grade == order[i]; });
+        if (found == trophies.end()) return false;
+        indices[i] = static_cast<std::size_t>(found - trophies.begin());
+    }
+    for (auto index : indices) state_->pending.push_back({index, true});
+    return true;
+}
+
+std::optional<std::size_t> TrophyToast::active_index() const {
+    return state_->active ? std::optional<std::size_t>(state_->active->index) : std::nullopt;
 }
 
 void TrophyToast::clear() {
@@ -412,11 +464,18 @@ bool TrophyToast::draw(const openrac_overlay& overlay, std::chrono::steady_clock
 
     // The game scales logical X and Y independently. A cell in the
     // overlay's 6x8 font stays square, so it tells us the X compensation.
-    const float scale = std::clamp(text_width(overlay, 8.0F, "M") / 6.0F, 0.25F, 1.2F);
-    if (!state_->caption) {
-        state_->caption.emplace();
+    const bool has_aspect = overlay.size >= offsetof(openrac_overlay, aspect) + sizeof(overlay.aspect)
+        && std::isfinite(overlay.aspect) && overlay.aspect > 0.1F;
+    const float scale = std::clamp(has_aspect ? 512.0F / (448.0F * overlay.aspect)
+                                               : text_width(overlay, 8.0F, "M") / 6.0F, 0.25F, 1.2F);
+    const bool has_images = overlay.size >= offsetof(openrac_overlay, image) + sizeof(overlay.image)
+        && overlay.image != nullptr;
+    const char* caption_text = state_->active->preview ? kPreviewCaption : kCaption;
+    auto& caption_cache = state_->captions[state_->active->preview ? 1 : 0];
+    if (!caption_cache) {
+        caption_cache.emplace();
 #ifdef _WIN32
-        *state_->caption = raster_text(kCaption, kHeadingSize, DWRITE_FONT_WEIGHT_SEMI_BOLD);
+        *caption_cache = raster_text(caption_text, kHeadingSize, DWRITE_FONT_WEIGHT_SEMI_BOLD);
 #endif
     }
     auto [tier_it, new_tier] = state_->tier_labels.try_emplace(trophy.grade);
@@ -430,14 +489,14 @@ bool TrophyToast::draw(const openrac_overlay& overlay, std::chrono::steady_clock
     (void)new_tier;
     (void)new_title;
 #endif
-    const auto& caption = *state_->caption;
-    const auto& tier_label = tier_it->second;
-    const auto& title = title_it->second;
+    auto& caption = *caption_cache;
+    auto& tier_label = tier_it->second;
+    auto& title = title_it->second;
     const auto measured_width = [&](const TextRaster& raster, float size, const char* content) {
         return raster.runs.empty() ? text_width(overlay, size, content) : raster.width * scale;
     };
     const float title_width = measured_width(title, kTitleSize, trophy.name);
-    const float tier_offset = measured_width(caption, kHeadingSize, kCaption) + 3.0F * scale;
+    const float tier_offset = measured_width(caption, kHeadingSize, caption_text) + 3.0F * scale;
     const float caption_width = tier_offset + measured_width(tier_label, kHeadingSize, tier.label);
     constexpr float text_left = 46.0F;
     constexpr float padding = 57.0F;
@@ -464,6 +523,19 @@ bool TrophyToast::draw(const openrac_overlay& overlay, std::chrono::steady_clock
     rounded_panel(overlay, x + (tile_left + tile_rim) * scale, y + tile_top + tile_rim,
                   (tile - 2 * tile_rim) * scale, tile - 2 * tile_rim, scale, 4.4F - tile_rim,
                   rgba(tile_fill(tier.accent), opacity));
+    // A moving highlight distinguishes platinum without changing the game's outer frame.
+    if (trophy.grade == Grade::platinum) {
+        const float travel = std::fmod(state_->shown_seconds * 0.55F, 1.0F);
+        constexpr Colour glint{224, 255, 251};
+        for (int i = 0; i < 5; ++i) {
+            const float phase = std::fmod(travel + static_cast<float>(i) * 0.014F, 1.0F);
+            const float strength = 1.0F - static_cast<float>(i) / 5.0F;
+            rectangle((tile_left + 1.0F + phase * (tile - 2.0F)) * scale,
+                      tile_top, 1.5F * scale, .7F, rgba(glint, opacity * strength));
+            rectangle((tile_left + 1.0F + (1.0F - phase) * (tile - 2.0F)) * scale,
+                      tile_top + tile - .7F, 1.5F * scale, .7F, rgba(glint, opacity * strength));
+        }
+    }
     rectangle(40.0F * scale, 9.0F, .4F * scale, 22.0F, rgba(kPanelHi, opacity));
 
     Icon& icon = state_->icons[state_->active->index];
@@ -477,7 +549,15 @@ bool TrophyToast::draw(const openrac_overlay& overlay, std::chrono::steady_clock
     }
     const float icon_x = x + (tile_left + (tile - kIconHeight) / 2.0F) * scale;
     const float icon_y = y + (kToastHeight - kIconHeight) / 2.0F;
-    if (icon.runs.empty()) {
+    if (has_images && !icon.image_attempted) {
+        icon.image_attempted = true;
+        icon.image = state_->create_image(icon.pixels, kIconPixels, kIconPixels);
+    }
+    if (has_images && icon.image > 0) {
+        overlay.image(overlay.context, icon.image, icon_x + kIconHeight * scale / 2.0F,
+                      icon_y + kIconHeight / 2.0F, kIconHeight, kIconHeight, 0.0F,
+                      rgba(0xffffff00U, opacity));
+    } else if (icon.runs.empty()) {
         draw_fallback_medallion(overlay, icon_x, icon_y, scale, tier, opacity);
     } else {
         constexpr float pixel = kIconHeight / kIconPixels;
@@ -488,8 +568,17 @@ bool TrophyToast::draw(const openrac_overlay& overlay, std::chrono::steady_clock
         }
     }
 
-    const auto line = [&](const TextRaster& raster, float left, float center, float size, Colour color,
+    const auto line = [&](TextRaster& raster, float left, float center, float size, Colour color,
                           const char* content) {
+        if (has_images && !raster.image_attempted) {
+            raster.image_attempted = true;
+            raster.image = state_->create_image(raster.pixels, raster.pixel_width, raster.pixel_height);
+        }
+        if (has_images && raster.image > 0) {
+            overlay.image(overlay.context, raster.image, x + left + raster.width * scale / 2.0F,
+                          y + center, raster.width, raster.height, 0.0F, rgba(color, opacity));
+            return;
+        }
         if (raster.runs.empty()) {
             const auto fitted = fitted_text(overlay, size, content, width - left - (padding - text_left) * scale);
             overlay.text(overlay.context, x + left, y + center - size / 2.0F, size,
@@ -504,7 +593,7 @@ bool TrophyToast::draw(const openrac_overlay& overlay, std::chrono::steady_clock
         }
     };
     const float left = text_left * scale;
-    line(caption, left, 12.5F, kHeadingSize, kAmber, kCaption);
+    line(caption, left, 12.5F, kHeadingSize, kAmber, caption_text);
     line(tier_label, left + tier_offset, 12.5F, kHeadingSize, tier.accent, tier.label);
     line(title, left, 26.0F, kTitleSize, kGold, trophy.name);
     return started;

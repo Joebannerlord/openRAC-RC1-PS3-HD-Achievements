@@ -57,6 +57,8 @@ jobs:
       - name: Build, test and package
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build
+          ctest --test-dir build --output-on-failure
           cmake --build build --target release_zip
       - name: Check Linux plugin exports
         if: runner.os == 'Linux'

@@ -77,7 +77,7 @@ public:
     explicit Adapter(openrac::Mod& mod)
         : mod_(mod), api_(mod.api()), disc_(mod.version()),
           region_(disc_ == "pal" ? Region::pal : Region::ntsc),
-          toast_(toast_icon_directory(mod)) {
+          toast_(toast_icon_directory(mod), &api_, mod.handle()) {
         const auto dir = mod.data_dir();
         if (dir.empty()) {
             mod_.warn("Achievement data folder unavailable. Progress applies to this session.");
@@ -349,18 +349,15 @@ private:
         last_phase_ = status.phase;
         if (toast_enabled_ && preview_bind_ != OPENRAC_BIND_NONE
             && status.phase == OPENRAC_PLAY_PLAYING && level_active(status)
-            && mod_.has_input() && api_.input) {
+            && mod_.has_input() && api_.input && api_.input()) {
             const auto input = mod_.input();
-            if (input.focused() && !input.overlay() && input.pressed(preview_bind_)) {
-                const auto& trophies = catalog();
-                const auto demo = std::find_if(trophies.begin(), trophies.end(), [](const Trophy& trophy) {
-                    return std::string_view(trophy.id) == "vandal";
-                });
-                if (demo != trophies.end()) {
-                    toast_.enqueue(static_cast<std::size_t>(demo - trophies.begin()), true);
-                }
+            if (input.focused() && !input.overlay()) {
+                const bool down = input.held(preview_bind_) || input.pressed(preview_bind_);
+                if (down && !preview_down_ && input.pressed(preview_bind_)) toast_.enqueue_preview_sequence();
+                preview_down_ = down;
             }
         }
+
         if (settle_restore(status) || !level_active(status) || campaign_.empty()) return;
         if (start_ && (status.phase != OPENRAC_PLAY_PLAYING || status.loads == *start_)) return;
         confirm_write();
@@ -383,6 +380,7 @@ private:
     const Region region_;
     runtime::TrophyToast toast_;
     int preview_bind_ = OPENRAC_BIND_NONE;
+    bool preview_down_ = false;
     int toast_sound_ = OPENRAC_HOOK_UNKNOWN;
     bool toast_enabled_ = false;
     Profile profile_;
@@ -496,7 +494,7 @@ void load(openrac::Mod& mod) {
 }
 } // namespace
 
-OPENRAC_MOD_CPP("rac1-hd-achievements", "0.5.4", load)
+OPENRAC_MOD_CPP("rac1-hd-achievements", "0.5.6", load)
 
 extern "C" OPENRAC_MOD_EXPORT void openrac_mod_unload() {
     if (adapter) adapter->flush();

@@ -26,7 +26,7 @@
 * { box-sizing: border-box; }
 body { margin: 0; }
 
-.tracker { padding: clamp(16px, 1.4vw, 28px); }
+.tracker { width: 100%; min-width: 0; padding: clamp(16px, 1.4vw, 28px); }
 .hero {
   display: flex;
   align-items: center;
@@ -183,9 +183,6 @@ h1 {
 .progress-line progress::-moz-progress-bar { background: var(--tone); }
 .progress-value { color: var(--text); font-size: .75rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
-@media (min-width: 1840px) {
-  .grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
-}
 
 @media (max-width: 440px) {
   .hero { align-items: start; flex-direction: column; gap: 12px; }

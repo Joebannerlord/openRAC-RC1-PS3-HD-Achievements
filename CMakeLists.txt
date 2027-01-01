@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
-project(rac1_hd_achievements VERSION 0.5.4 LANGUAGES CXX)
+project(rac1_hd_achievements VERSION 0.5.6 LANGUAGES CXX)
 
+add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -30,7 +31,7 @@ if(BUILD_OPENRAC_PLUGIN)
   add_rac1_achievements_plugin(rac1_hd_achievements "${CMAKE_CURRENT_SOURCE_DIR}/openrac-mod.json")
   get_target_property(package_dir rac1_hd_achievements OPENRAC_MOD_PACKAGE_DIR)
   set(viewer_assets index.html achievements.css achievements.js edge-shimmer.js
-                    audiowide-latin-400-normal.woff2 LICENSE-Audiowide.txt)
+                    audiowide-latin-400-normal.woff2 LICENSE-Audiowide.txt ARTWORK.md)
   set(viewer_sources ${viewer_assets})
   list(TRANSFORM viewer_sources PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/ui/")
   list(TRANSFORM viewer_assets PREPEND "${package_dir}/ui/")
@@ -44,6 +45,10 @@ if(BUILD_OPENRAC_PLUGIN)
     DEPENDS generate_trophy_catalog ${viewer_sources}
     VERBATIM)
   add_custom_target(achievements_viewer DEPENDS "${package_dir}/ui/catalog.json" ${viewer_assets})
+  add_custom_command(TARGET achievements_viewer POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E copy_directory "${CMAKE_CURRENT_SOURCE_DIR}/ui/icons" "${package_dir}/ui/icons"
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/verify_trophy_art.py" "${package_dir}/ui"
+    VERBATIM)
   set(chime_script "${CMAKE_CURRENT_SOURCE_DIR}/tools/generate_toast_chime.py")
   set(chime "${package_dir}/ui/audio/trophy-chime.wav")
   add_custom_command(OUTPUT "${chime}"
@@ -66,4 +71,19 @@ if(BUILD_OPENRAC_PLUGIN)
     target_include_directories(achievement_menu_test PRIVATE "${OPENRAC_SDK}/include")
     add_test(NAME achievement_menu COMMAND achievement_menu_test 19)
   endif()
+endif()
+
+if(WIN32 AND BUILD_TESTING)
+ add_executable(toast_sequence_test tests/toast_sequence_test.cpp src/openrac/trophy_toast.cpp src/openrac/toast_font.cpp)
+ target_include_directories(toast_sequence_test PRIVATE include src/openrac "${OPENRAC_SDK}/include")
+ target_link_libraries(toast_sequence_test PRIVATE achievements_core windowscodecs ole32 d2d1 dwrite)
+ target_compile_options(toast_sequence_test PRIVATE /UNDEBUG)
+ add_test(NAME toast_sequence COMMAND toast_sequence_test "${CMAKE_CURRENT_SOURCE_DIR}/ui/icons")
+endif()
+if(WIN32 AND BUILD_TESTING)
+ add_executable(font_test tests/font_test.cpp src/openrac/toast_font.cpp)
+ target_include_directories(font_test PRIVATE src/openrac)
+ target_link_libraries(font_test PRIVATE dwrite ole32)
+ target_compile_options(font_test PRIVATE /UNDEBUG)
+ add_test(NAME bundled_audiowide COMMAND font_test "${CMAKE_CURRENT_SOURCE_DIR}/ui/audiowide-latin-400-normal.woff2")
 endif()
