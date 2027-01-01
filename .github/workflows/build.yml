@@ -92,9 +92,9 @@ jobs:
         shell: pwsh
         run: |
           $vswhere = Join-Path ([Environment]::GetEnvironmentVariable('ProgramFiles(x86)')) 'Microsoft Visual Studio\Installer\vswhere.exe'
-          $vs = & $vswhere -latest -property installationPath
-          $setup = '""{0}\VC\Auxiliary\Build\vcvars64.bat" && set"' -f $vs
-          & cmd.exe /d /s /c $setup | ForEach-Object {
+          $vs = & $vswhere -latest -products '*' -property installationPath
+          $setup = '"{0}\VC\Auxiliary\Build\vcvars64.bat" && set' -f $vs
+          & cmd.exe /d /c $setup | ForEach-Object {
             if ($_ -match '^([^=]+)=(.*)$') { "$($matches[1])=$($matches[2])" | Out-File -Append $env:GITHUB_ENV }
           }
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
