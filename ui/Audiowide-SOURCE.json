@@ -1,0 +1,17 @@
+{
+  "commit": "1b455676f8b151016e98875bb421405533fdb54a",
+  "files": [
+    {
+      "name": "Audiowide-Regular.ttf",
+      "url": "https://raw.githubusercontent.com/google/fonts/1b455676f8b151016e98875bb421405533fdb54a/ofl/audiowide/Audiowide-Regular.ttf",
+      "sha256": "c7c0f2b0f6fad8c623e31772ce79f94a4edb9321ffce9fce978ea892d20ae730",
+      "size": 69916
+    },
+    {
+      "name": "OFL.txt",
+      "url": "https://raw.githubusercontent.com/google/fonts/1b455676f8b151016e98875bb421405533fdb54a/ofl/audiowide/OFL.txt",
+      "sha256": "4fe01b13ffb41faa8f030d84843a95dab32792dfeeca7c072abbfd3f4d6896ad",
+      "size": 4430
+    }
+  ]
+}

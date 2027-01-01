@@ -13,3 +13,5 @@
 *.so
 *.zip
 *.obj
+build-portability/
+.ci-deps/

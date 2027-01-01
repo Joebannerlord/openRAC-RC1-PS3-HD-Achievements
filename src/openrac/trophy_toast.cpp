@@ -14,8 +14,19 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#if !defined(_WIN32) || defined(ACHIEVEMENTS_PORTABLE_RENDERER)
+#include <fstream>
+#include <iterator>
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#include "../../third_party/stb/stb_image.h"
+#define STB_TRUETYPE_STATIC
+#define STB_TRUETYPE_IMPLEMENTATION
+#include "../../third_party/stb/stb_truetype.h"
+#endif
 
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(ACHIEVEMENTS_PORTABLE_RENDERER)
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -146,7 +157,7 @@ struct TextRaster {
     bool image_attempted = false;
 };
 
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(ACHIEVEMENTS_PORTABLE_RENDERER)
 struct ComScope {
     const HRESULT initialized = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     ~ComScope() {
@@ -303,6 +314,96 @@ void decode_png_icon(const std::filesystem::path& path, Icon& icon) {
     }
 
 }
+#else
+
+TextRaster raster_brand_text(const std::filesystem::path& path, const char* text, float size) {
+    std::ifstream file(path, std::ios::binary);
+    const std::vector<unsigned char> bytes{std::istreambuf_iterator<char>(file), {}};
+    stbtt_fontinfo font{};
+    if (bytes.empty() || !stbtt_InitFont(&font, bytes.data(), 0)) return {};
+    std::vector<int> codepoints;
+    for (const auto* p = reinterpret_cast<const unsigned char*>(text); *p;) {
+        unsigned c = *p++;
+        if (c >= 0xC2 && c <= 0xF4) {
+            const int count = c < 0xE0 ? 1 : c < 0xF0 ? 2 : 3;
+            unsigned value = c & ((1U << (6 - count)) - 1U);
+            for (int i = 0; i < count; ++i) { if ((*p & 0xC0) != 0x80) return {}; value = (value << 6U) | (*p++ & 0x3FU); }
+            c = value;
+        }
+        codepoints.push_back(static_cast<int>(c));
+    }
+    if (codepoints.empty()) return {};
+    auto measure = [&](float scale) {
+        float width = 0;
+        for (std::size_t i = 0; i < codepoints.size(); ++i) {
+            int advance = 0, bearing = 0; stbtt_GetCodepointHMetrics(&font, codepoints[i], &advance, &bearing);
+            width += advance * scale;
+            if (i + 1 < codepoints.size()) width += stbtt_GetCodepointKernAdvance(&font, codepoints[i], codepoints[i+1]) * scale;
+        }
+        return width;
+    };
+    float scale = stbtt_ScaleForPixelHeight(&font, size * kRasterScale);
+    const float initial_width = measure(scale);
+    if (initial_width > kTextLimit * kRasterScale - 4) scale *= (kTextLimit * kRasterScale - 4) / initial_width;
+    int ascent = 0, descent = 0, gap = 0; stbtt_GetFontVMetrics(&font, &ascent, &descent, &gap);
+    const unsigned width = static_cast<unsigned>(std::ceil(measure(scale))) + 4;
+    const unsigned height = static_cast<unsigned>(std::ceil((ascent - descent) * scale)) + 4;
+    if (width <= 4 || height <= 4 || width > 2048 || height > 512) return {};
+    TextRaster raster; raster.pixel_width = width; raster.pixel_height = height;
+    raster.width = width / kRasterScale; raster.height = height / kRasterScale;
+    raster.pixels.assign(static_cast<std::size_t>(width) * height * 4U, 0);
+    float pen = 2; const int baseline = static_cast<int>(std::ceil(ascent * scale)) + 2;
+    for (std::size_t i = 0; i < codepoints.size(); ++i) {
+        int w = 0, h = 0, xoff = 0, yoff = 0;
+        unsigned char* bitmap = stbtt_GetCodepointBitmap(&font, scale, scale, codepoints[i], &w, &h, &xoff, &yoff);
+        if (bitmap) {
+            for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
+                int px = static_cast<int>(pen) + xoff + x, py = baseline + yoff + y;
+                if (px < 0 || py < 0 || px >= static_cast<int>(width) || py >= static_cast<int>(height)) continue;
+                auto at = (static_cast<std::size_t>(py) * width + px) * 4U;
+                raster.pixels[at] = raster.pixels[at+1] = raster.pixels[at+2] = 255;
+                raster.pixels[at+3] = std::max(raster.pixels[at+3], bitmap[y*w+x]);
+            }
+            stbtt_FreeBitmap(bitmap, nullptr);
+        }
+        int advance = 0, bearing = 0; stbtt_GetCodepointHMetrics(&font, codepoints[i], &advance, &bearing);
+        pen += advance * scale;
+        if (i + 1 < codepoints.size()) pen += stbtt_GetCodepointKernAdvance(&font, codepoints[i], codepoints[i+1]) * scale;
+    }
+    for (unsigned y = 0; y < height; ++y) for (unsigned x = 0; x < width;) {
+        auto alpha = raster.pixels[(static_cast<std::size_t>(y)*width+x)*4U+3U];
+        if (!alpha) { ++x; continue; }
+        unsigned end = x + 1;
+        while (end < width && raster.pixels[(static_cast<std::size_t>(y)*width+end)*4U+3U] == alpha) ++end;
+        raster.runs.push_back({x,y,end-x,alpha}); x = end;
+    }
+    return raster;
+}
+
+// Decode the bundled trophy artwork without a platform graphics dependency.
+void decode_png_icon(const std::filesystem::path& path, Icon& icon) {
+    std::ifstream file(path, std::ios::binary);
+    const std::vector<unsigned char> bytes{std::istreambuf_iterator<char>(file), {}};
+    if (bytes.empty() || bytes.size() > 16 * 1024 * 1024) return;
+    int width = 0, height = 0, channels = 0;
+    unsigned char* data = stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()),
+                                                &width, &height, &channels, 4);
+    if (!data || width <= 0 || height <= 0) { stbi_image_free(data); return; }
+    icon.pixels.resize(kIconPixels * kIconPixels * 4U);
+    for (unsigned y = 0; y < kIconPixels; ++y) {
+        for (unsigned x = 0; x < kIconPixels; ++x) {
+            const auto src = (static_cast<std::size_t>(y) * height / kIconPixels * width
+                            + static_cast<std::size_t>(x) * width / kIconPixels) * 4U;
+            const auto dst = (static_cast<std::size_t>(y) * kIconPixels + x) * 4U;
+            std::copy_n(data + src, 4, icon.pixels.data() + dst);
+            const auto* c = icon.pixels.data() + dst;
+            if (c[3]) icon.runs.push_back({static_cast<std::uint8_t>(x), static_cast<std::uint8_t>(y), 1,
+                (static_cast<std::uint32_t>(c[0]) << 24U) | (static_cast<std::uint32_t>(c[1]) << 16U)
+                | (static_cast<std::uint32_t>(c[2]) << 8U) | c[3]});
+        }
+    }
+    stbi_image_free(data);
+}
 #endif
 
 void draw_fallback_medallion(const openrac_overlay& overlay, float x, float y, float scale,
@@ -373,7 +474,7 @@ struct TrophyToast::State {
     std::unordered_map<std::size_t, TextRaster> titles;
     std::array<std::optional<TextRaster>, 2> captions;
     std::unordered_map<Grade, TextRaster> tier_labels;
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(ACHIEVEMENTS_PORTABLE_RENDERER)
     std::unique_ptr<ToastFont> brand_font;
 #endif
     std::chrono::steady_clock::time_point last_draw{};
@@ -385,7 +486,7 @@ TrophyToast::TrophyToast(std::filesystem::path icon_directory, const openrac_api
     state_->icon_directory = std::move(icon_directory);
     state_->api = api;
     state_->mod = mod;
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(ACHIEVEMENTS_PORTABLE_RENDERER)
     if (!state_->icon_directory.empty()) {
         state_->brand_font = std::make_unique<ToastFont>(
             state_->icon_directory.parent_path() / "audiowide-latin-400-normal.woff2");
@@ -474,20 +575,22 @@ bool TrophyToast::draw(const openrac_overlay& overlay, std::chrono::steady_clock
     auto& caption_cache = state_->captions[state_->active->preview ? 1 : 0];
     if (!caption_cache) {
         caption_cache.emplace();
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(ACHIEVEMENTS_PORTABLE_RENDERER)
         *caption_cache = raster_text(caption_text, kHeadingSize, DWRITE_FONT_WEIGHT_SEMI_BOLD);
 #endif
     }
     auto [tier_it, new_tier] = state_->tier_labels.try_emplace(trophy.grade);
     auto [title_it, new_title] = state_->titles.try_emplace(state_->active->index);
-#ifdef _WIN32
+#if defined(_WIN32) && !defined(ACHIEVEMENTS_PORTABLE_RENDERER)
     if (new_tier) tier_it->second = raster_text(tier.label, kHeadingSize, DWRITE_FONT_WEIGHT_SEMI_BOLD);
     if (new_title) {
         title_it->second = raster_text(trophy.name, kTitleSize, DWRITE_FONT_WEIGHT_SEMI_BOLD, state_->brand_font.get());
     }
 #else
     (void)new_tier;
-    (void)new_title;
+    if (new_title && !state_->icon_directory.empty()) {
+        title_it->second = raster_brand_text(state_->icon_directory.parent_path() / "Audiowide-Regular.ttf", trophy.name, kTitleSize);
+    }
 #endif
     auto& caption = *caption_cache;
     auto& tier_label = tier_it->second;
@@ -541,11 +644,9 @@ bool TrophyToast::draw(const openrac_overlay& overlay, std::chrono::steady_clock
     Icon& icon = state_->icons[state_->active->index];
     if (!icon.attempted) {
         icon.attempted = true;
-#ifdef _WIN32
         if (!state_->icon_directory.empty()) {
             decode_png_icon(state_->icon_directory / (std::string(trophy.id) + ".png"), icon);
         }
-#endif
     }
     const float icon_x = x + (tile_left + (tile - kIconHeight) / 2.0F) * scale;
     const float icon_y = y + (kToastHeight - kIconHeight) / 2.0F;

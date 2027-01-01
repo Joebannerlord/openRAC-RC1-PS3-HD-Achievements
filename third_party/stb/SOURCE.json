@@ -1,0 +1,20 @@
+{
+  "commit": "21866938dc8288aec83f31bb02e655a0d3847cd7",
+  "files": [
+    {
+      "name": "stb_image.h",
+      "url": "https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_image.h",
+      "sha256": "dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020"
+    },
+    {
+      "name": "stb_truetype.h",
+      "url": "https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/stb_truetype.h",
+      "sha256": "428cfe93520f2aed5e413a220b0db5bba5b17e2ebe5a64e4a8efa9eeeb67ec5f"
+    },
+    {
+      "name": "LICENSE",
+      "url": "https://raw.githubusercontent.com/nothings/stb/21866938dc8288aec83f31bb02e655a0d3847cd7/LICENSE",
+      "sha256": "eb36e45c704dd0b59730115523e089b051852625b4db0a6fe76c991900af20e7"
+    }
+  ]
+}

@@ -2,9 +2,9 @@
 
 RAC1 HD Achievements tracks all 35 Ratchet & Clank HD trophies in OpenRAC. Load an existing save to credit trophies the save can prove. New unlocks during play show a tier-colored popup with a short chime. Progress stays local.
 
-Individual trophy artwork appears in the collection and Windows popups; see [artwork provenance](ui/ARTWORK.md). The collection is available in **Mods → RAC1 HD Achievements → Open**. It shows the trophy requirements, earned status, and progress for goals with measurable counts.
+Individual trophy artwork appears in the collection and popups; see [artwork provenance](ui/ARTWORK.md). The collection is available in **Mods → RAC1 HD Achievements → Open**. It shows the trophy requirements, earned status, and progress for goals with measurable counts.
 
-The mod supports Windows and Linux x86-64 with Ratchet & Clank PAL (`SCES_509.16`) or NTSC-U (`SCUS_971.99`). Tracking uses OpenRAC mod API 1.11 or later. Popups require API 1.14 or later. The collection page was tested with OpenRAC Launcher 1.1.0.
+The mod supports Windows x64, Linux x64, macOS Intel and Apple Silicon, and Android ARM64 with Ratchet & Clank PAL (`SCES_509.16`) or NTSC-U (`SCUS_971.99`). Tracking uses OpenRAC mod API 1.11 or later. Popups require API 1.14 or later. The collection page was tested with OpenRAC Launcher 1.1.0.
 
 In OpenRAC 1.2, open the in-game overlay and select the Achievements tab to view the collection during play. Older supported versions retain tracking, popups, and the launcher collection.
 
@@ -32,6 +32,8 @@ cmake --build build --config Release --target release_zip
 
 The SDK-generated platform ZIP goes into `build/dist/`.
 
-On Linux, popup text uses the game overlay font and the built-in tier medals.
+On Linux, macOS and Android, popups use the bundled trophy artwork and Audiowide titles; captions use the host overlay font.
 
 Licensed under [GPL-3.0-or-later](LICENSE). The [OpenRAC Mod SDK notice](LICENSE-OPENRAC-SDK) and [Audiowide font license](ui/LICENSE-Audiowide.txt) are included.
+
+Android cross-builds require the NDK, Ninja, and a host C++ compiler for the catalog generator. Windows offline builds and tests passed; Linux and macOS CI builds and tests, Android cross-builds, and in-game behavior on the new platforms remain to be verified.

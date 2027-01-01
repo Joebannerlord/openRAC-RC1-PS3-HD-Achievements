@@ -1,0 +1,7 @@
+cmake_minimum_required(VERSION 3.20)
+project(host_catalog LANGUAGES CXX)
+add_compile_options($<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
+add_executable(generate_trophy_catalog "${ROOT}/src/openrac/generate_catalog.cpp" "${ROOT}/src/openrac/launcher_summary.cpp" "${ROOT}/src/core/core.cpp")
+target_include_directories(generate_trophy_catalog PRIVATE "${ROOT}/include")
+target_compile_features(generate_trophy_catalog PRIVATE cxx_std_17)
